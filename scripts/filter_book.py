@@ -38,7 +38,8 @@ LEVELS = [
     (10, (40, 160)),
     (15, (60, 140)),
     (20, (80, 120)),
-    (25, None),
+    (25, (90, 110)),
+    (30, None),
 ]
 
 FINAL_DEPTH = LEVELS[-1][0]
@@ -226,7 +227,7 @@ def main():
                         help='worker count (default: nproc-1)')
     parser.add_argument('--hash', type=int, default=HASH_MB,
                         help=f'hash in MB (default: {HASH_MB})')
-    parser.add_argument('--timeout', type=float, default=60.0,
+    parser.add_argument('--timeout', type=float, default=120.0,
                         help='max seconds per position before its search is stopped')
     parser.add_argument('--stats-interval', type=float, default=10.0,
                         help='seconds between stats lines')
