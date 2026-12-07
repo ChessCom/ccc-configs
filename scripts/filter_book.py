@@ -2,13 +2,13 @@
 
 # Filter an opening book by engine evaluation.
 #
-#   annotate_book.py --engine wrappers/reckless.sh books/UHO_CCC_95_105.pgn
+#   filter_book.py --engine wrappers/reckless.sh books/UHO_CCC_95_105.pgn
 #
-# Writes <book>.filtered containing only the positions that were searched to
-# the last depth of LEVELS without leaving any level's bounds, and landed
-# inside FILTER_BOUNDS, as "fen [dX EVAL]" where EVAL is the absolute score
-# in cp. Lines are written as workers finish them, so order is not the book's
-# order.
+# Writes <book>.filtered in the same format as the book, containing only the
+# entries whose position was searched to the last depth of LEVELS without
+# leaving any level's bounds, and landed inside FILTER_BOUNDS. Entries are
+# copied verbatim, and are written as workers finish them, so order is not the
+# book's order.
 #
 # The book may be a PGN (each game's final position is used) or a text file
 # with one FEN/EPD per line.
@@ -137,21 +137,38 @@ class Engine:
         except Exception:
             self.proc.kill()
 
-def load_positions(path):
+def split_pgn(text):
+    # Yields the verbatim text of each game, ending in a single blank line. A
+    # game ends where the next header begins after some movetext has been seen
+    game, has_moves = [], False
+
+    for line in text.splitlines():
+        if line.startswith('[') and has_moves:
+            yield '\n'.join(game).strip('\n') + '\n\n'
+            game, has_moves = [], False
+
+        game.append(line)
+        has_moves = has_moves or bool(line.strip() and not line.startswith('['))
+
+    if has_moves:
+        yield '\n'.join(game).strip('\n') + '\n\n'
+
+def load_entries(path):
+    # Returns a list of (fen, verbatim text) per book entry
     with open(path, 'r', errors='replace') as f:
         text = f.read()
 
     if text.lstrip().startswith('['):
-        stream = io.StringIO(text)
-        games  = iter(lambda: chess.pgn.read_game(stream), None)
-        return [game.end().board().fen() for game in games]
+        games = split_pgn(text)
+        return [(chess.pgn.read_game(io.StringIO(game)).end().board().fen(), game)
+                for game in games]
 
     # EPD has 4 fields, a FEN has 6; python-chess accepts both
-    lines = (line.split(';')[0].strip() for line in text.splitlines())
-    return [chess.Board(line).fen() for line in lines if line]
+    lines = [line for line in text.splitlines() if line.strip()]
+    return [(chess.Board(line.split(';')[0].strip()).fen(), line + '\n') for line in lines]
 
 class Results:
-    # Shared by all workers: counts every position, and writes the passing ones
+    # Shared by all workers: counts every entry, and writes the passing ones
     def __init__(self, total, out):
         self.total = total
         self.out   = out
@@ -159,7 +176,7 @@ class Results:
         self.start = time.time()
         self.done  = self.final = self.passed = self.timeouts = 0
 
-    def record(self, fen, depth, score, timed_out):
+    def record(self, entry, depth, score, timed_out):
         with self.lock:
             self.done     += 1
             self.timeouts += timed_out
@@ -169,7 +186,7 @@ class Results:
             self.final += 1
             if FILTER_BOUNDS[0] <= score <= FILTER_BOUNDS[1]:
                 self.passed += 1
-                self.out.write(f'{fen} [d{depth} {score}]\n')
+                self.out.write(entry)
                 self.out.flush()
 
     def report(self):
@@ -187,13 +204,13 @@ class Results:
                     f'd{depth} and {low:.2f}..{high:.2f}: {100 * self.passed / done:.1f}% | '
                     f'timeouts: {100 * self.timeouts / done:.1f}%')
 
-def worker(command, hash_mb, timeout, fens, results, stop):
+def worker(command, hash_mb, timeout, entries, results, stop):
     engine = Engine(command, hash_mb, timeout)
     try:
-        for fen in fens:
+        for fen, entry in entries:
             if stop.is_set():
                 break
-            results.record(fen, *engine.analyse(fen))
+            results.record(entry, *engine.analyse(fen))
     except Exception as error:
         print(f'worker failed: {error}', file=sys.stderr)
         stop.set()
@@ -216,8 +233,8 @@ def main():
                         help='seconds between stats lines')
     args = parser.parse_args()
 
-    positions = load_positions(args.book)
-    total     = len(positions)
+    entries   = load_entries(args.book)
+    total     = len(entries)
     if not total:
         sys.exit('no positions found in book')
 
@@ -232,7 +249,7 @@ def main():
         results = Results(total, out)
         workers = [threading.Thread(target=worker, daemon=True,
                                     args=(args.engine.split(), args.hash, args.timeout,
-                                          positions[i:i + chunk], results, stop))
+                                          entries[i:i + chunk], results, stop))
                    for i in range(0, total, chunk)]
 
         for w in workers:
