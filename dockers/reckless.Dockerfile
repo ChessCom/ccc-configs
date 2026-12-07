@@ -32,9 +32,7 @@ ARG CACHE_BUST
 RUN git clone --branch main https://github.com/codedeliveryservice/Reckless && \
     cd Reckless && \
     export RUSTFLAGS="-Ctarget-cpu=native" && \
-    cargo pgo instrument && \
-    cargo pgo run -- bench && \
-    cargo pgo optimize && \
-    mv target/$(rustc --print host-tuple)/release/reckless reckless
+    cargo rustc --release --bin reckless -- -C target-cpu=native && \
+    make EXE=reckless
 
 CMD [ "./Reckless/reckless" ]
