@@ -35,8 +35,8 @@ MATE_SCORE = 32000
 # --timeout seconds, in which case the position only passes if it had already
 # reached the last depth.
 LEVELS = [
-    (10, (50, 150)),
-    (15, (70, 130)),
+    (10, (40, 160)),
+    (15, (60, 140)),
     (20, (80, 120)),
     (25, None),
 ]
@@ -46,7 +46,7 @@ BOUNDS      = dict(LEVELS)
 
 # Positions that reach the last depth with a score inside these bounds are the
 # ones kept in the .filtered file, and are what the stats count.
-FILTER_BOUNDS = (90, 110)
+FILTER_BOUNDS = (95, 105)
 
 INFO_PATTERN = re.compile(r'^info .*?\bdepth (\d+) .*?\bscore (cp|mate) (-?\d+)( lowerbound| upperbound)?')
 
