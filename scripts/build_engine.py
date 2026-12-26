@@ -94,6 +94,8 @@ def sanitize_name(name):
         'blackmarlin'   : 'BlackMarlin',
         'pzchessbot'    : 'PZChessBot',
         'stockdory'     : 'StockDory',
+        'justbot'       : 'JustBot',
+        'sssimpler'     : 'SSSimpler',
     }
 
     return lookup.get(name.lower(), name.capitalize())
@@ -105,7 +107,10 @@ def get_version(args, engine):
     if args.sudo:
         cmd[0] = 'sudo ' + cmd[0]
 
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, universal_newlines=True, shell=True)
+    proc = subprocess.Popen(
+        cmd, shell=True, universal_newlines=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
 
     proc.stdin.write('uci\n')
     proc.stdin.flush()
@@ -116,6 +121,10 @@ def get_version(args, engine):
     proc.stdin.write('quit\n')
     proc.stdin.flush()
     proc.wait()
+
+    # Bread reports "id name Bread Engine Version"
+    if engine == 'bread':
+        line = line.replace('Bread Engine', 'Bread', 1)
 
     # Most engines report "id name Name Version", but some use "id name Name-Version"
     if not (version := ' '.join(line.split()[3:])):
